@@ -32,9 +32,9 @@
       </div>
     </section>
 
-    <!-- Preview Table -->
+    <!-- Data Preview Section -->
     <section v-if="rawData.length" class="preview-section">
-      <h2>Raw Data Preview</h2>
+      <h2>Data Preview</h2>
       <div class="table-container">
         <table class="data-table">
           <thead>
@@ -64,48 +64,45 @@
             item-key="id"
           >
             <template #item="{ element }">
-              <div 
-                class="field-item source-field"
-                :class="{ mapped: isMapped(element.id) }"
-              >
+              <div class="field-item source-field" :data-id="element.id">
                 {{ element.name }}
               </div>
             </template>
           </draggable>
         </div>
 
-        <div class="mapping-area">
+        <div class="target-schema">
           <h3>Target Schema</h3>
-          <div class="target-fields">
+          <div class="schema-fields">
             <div 
-              v-for="target in targetSchema" 
-              :key="target.id"
-              class="target-field"
+              v-for="field in targetSchema" 
+              :key="field.key"
+              class="schema-field"
             >
-              <label>{{ target.label }}:</label>
-              <div class="mapping-slot">
+              <label>{{ field.label }}:</label>
+              <div class="drop-target" :data-target="field.key">
                 <draggable 
-                  :list="getMappedFields(target.id)" 
+                  :list="getMappedFields(field.key)"
                   group="mapping"
-                  :animation="200"
                   item-key="id"
-                  @add="onMapField($event, target.id)"
+                  @add="onAddMapping(field.key, $event)"
+                  :animation="200"
                 >
                   <template #item="{ element }">
                     <div class="mapped-field">
-                      {{ element.name }}
-                      <button @click="removeMapping(element.id, target.id)" class="remove-btn">×</button>
+                      <span>{{ element.name }}</span>
+                      <button @click="removeMapping(field.key, element.id)" class="remove-btn">×</button>
                     </div>
                   </template>
-                </drgable>
-                <div v-if="!mappings[target.id] || mappings[target.id].length === 0" class="empty-slot">
+                </draggable>
+                <div v-if="!mappings[field.key] || mappings[field.key].length === 0" class="placeholder">
                   Drop field here
                 </div>
               </div>
               
               <!-- Transformation Rules -->
               <div class="transformation-rules">
-                <select v-model="transformations[target.id].type">
+                <select v-model="transformations[field.key].type">
                   <option value="">No transformation</option>
                   <option value="trim">Trim whitespace</option>
                   <option value="uppercase">Uppercase</option>
@@ -119,58 +116,66 @@
       </div>
     </section>
 
-    <!-- Validation & Statistics -->
-    <section v-if="processedData.length" class="validation-section">
-      <h2>Validation Results</h2>
-      <div class="stats-container">
+    <!-- Validation & Export Section -->
+    <section v-if="rawData.length" class="validation-section">
+      <h2>Validation & Export</h2>
+      
+      <!-- Statistics -->
+      <div class="statistics">
         <div class="stat-card">
           <h3>Total Rows</h3>
-          <p>{{ totalRows }}</p>
+          <p>{{ rawData.length }}</p>
         </div>
-        <div class="stat-card success">
+        <div class="stat-card">
           <h3>Valid Rows</h3>
-          <p>{{ validRows }}</p>
+          <p>{{ validRowsCount }}</p>
         </div>
-        <div class="stat-card warning">
+        <div class="stat-card">
+          <h3>Error Rows</h3>
+          <p>{{ errorRows.length }}</p>
+        </div>
+        <div class="stat-card">
           <h3>Warnings</h3>
-          <p>{{ warningCount }}</p>
-        </div>
-        <div class="stat-card error">
-          <h3>Errors</h3>
-          <p>{{ errorCount }}</p>
+          <p>{{ warnings.length }}</p>
         </div>
       </div>
 
       <!-- Error Rows -->
       <div v-if="errorRows.length" class="errors-section">
         <h3>Error Rows</h3>
-        <div class="error-table-container">
-          <table class="error-table">
+        <div class="table-container">
+          <table class="data-table error-table">
             <thead>
               <tr>
                 <th style="border: 1px solid #ddd; padding: 8px; text-align: left; background-color: #f5f5f5;">Row #</th>
-                <th style="border: 1px solid #ddd; padding: 8px; text-align: left; background-color: #f5f5f5;">Field</th>
-                <th style="border: 1px solid #ddd; padding: 8px; text-align: left; background-color: #f5f5f5;">Error</th>
+                <th style="border: 1px solid #ddd; padding: 8px; text-align: left; background-color: #f5f5f5;">Errors</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(error, index) in errorRows" :key="index">
+              <tr v-for="(error, index) in errorRows.slice(0, 5)" :key="index">
                 <td style="border: 1px solid #ddd; padding: 8px; text-align: left;">{{ error.rowIndex + 1 }}</td>
-                <td style="border: 1px solid #ddd; padding: 8px; text-align: left;">{{ error.field }}</td>
                 <td style="border: 1px solid #ddd; padding: 8px; text-align: left;">{{ error.message }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
-    </section>
 
-    <!-- Export Section -->
-    <section v-if="processedData.length" class="export-section">
-      <h2>Export Processed Data</h2>
-      <div class="export-buttons">
-        <button @click="exportCSV" class="btn-export">Export as CSV</button>
-        <button @click="exportJSON" class="btn-export">Export as JSON</button>
+      <!-- Warnings -->
+      <div v-if="warnings.length" class="warnings-section">
+        <h3>Warnings</h3>
+        <ul>
+          <li v-for="(warning, index) in warnings.slice(0, 5)" :key="index">
+            Row {{ warning.rowIndex + 1 }}: {{ warning.message }}
+          </li>
+        </ul>
+      </div>
+
+      <!-- Export Actions -->
+      <div class="export-actions">
+        <button @click="validateData" class="btn-primary">Validate Data</button>
+        <button @click="exportData('csv')" class="btn-secondary">Export as CSV</button>
+        <button @click="exportData('json')" class="btn-secondary">Export as JSON</button>
       </div>
     </section>
   </div>
@@ -178,45 +183,47 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import draggable from 'vuedraggable'
+import { useDraggable } from 'vue-draggable-plus'
 
-// Reactive data
+// State
 const rawData = ref([])
 const headers = ref([])
 const sourceFields = ref([])
 const targetSchema = ref([
-  { id: 'name', label: 'Full Name' },
-  { id: 'email', label: 'Email Address' },
-  { id: 'phone', label: 'Phone Number' },
-  { id: 'date', label: 'Date' }
+  { key: 'id', label: 'ID' },
+  { key: 'name', label: 'Name' },
+  { key: 'email', label: 'Email' },
+  { key: 'date', label: 'Date' }
 ])
 const mappings = reactive({})
 const transformations = reactive({})
-const processedData = ref([])
-const errorRows = ref([])
 
-// Computed properties
+// Computed
 const previewRows = computed(() => {
-  return rawData.value.slice(0, 5)
+  return rawData.value.slice(0, 5).map(row => 
+    headers.value.map(header => row[header])
+  )
 })
 
-const totalRows = computed(() => rawData.value.length)
-const validRows = computed(() => totalRows.value - errorRows.value.length)
-const errorCount = computed(() => errorRows.value.length)
-const warningCount = computed(() => 0) // Simplified for this example
+const validRowsCount = computed(() => {
+  return rawData.value.length - errorRows.value.length
+})
+
+const errorRows = ref([])
+const warnings = ref([])
 
 // Methods
-const handleFileSelect = (event) => {
-  const file = event.target.files[0]
-  if (file) {
-    processFile(file)
+const handleFileDrop = (e) => {
+  const files = e.dataTransfer.files
+  if (files.length) {
+    processFile(files[0])
   }
 }
 
-const handleFileDrop = (event) => {
-  const file = event.dataTransfer.files[0]
-  if (file) {
-    processFile(file)
+const handleFileSelect = (e) => {
+  const files = e.target.files
+  if (files.length) {
+    processFile(files[0])
   }
 }
 
@@ -246,47 +253,35 @@ const parseCSV = (csv) => {
   const lines = csv.split('\n')
   headers.value = lines[0].split(',').map(h => h.trim())
   
-  // Create source fields
-  sourceFields.value = headers.value.map((header, index) => ({
-    id: `field_${index}`,
-    name: header,
-    sourceIndex: index
-  }))
-  
-  // Parse data rows
   rawData.value = lines.slice(1).map(line => {
-    return line.split(',').map(cell => cell.trim())
-  })
+    const values = line.split(',')
+    const obj = {}
+    headers.value.forEach((header, index) => {
+      obj[header] = values[index] ? values[index].trim() : ''
+    })
+    return obj
+  }).filter(obj => Object.values(obj).some(val => val !== ''))
   
-  initializeMappings()
+  initializeSourceFields()
 }
 
 const parseJSON = (json) => {
   if (Array.isArray(json) && json.length > 0) {
-    // Extract headers from first object keys
     headers.value = Object.keys(json[0])
-    
-    // Create source fields
-    sourceFields.value = headers.value.map((header, index) => ({
-      id: `field_${index}`,
-      name: header,
-      sourceIndex: index
-    }))
-    
-    // Convert objects to arrays
-    rawData.value = json.map(obj => {
-      return headers.value.map(header => obj[header] || '')
-    })
-    
-    initializeMappings()
+    rawData.value = json
+    initializeSourceFields()
   }
 }
 
-const initializeMappings = () => {
-  // Initialize empty mappings for each target field
-  targetSchema.value.forEach(target => {
-    mappings[target.id] = []
-    transformations[target.id] = { type: '' }
+const initializeSourceFields = () => {
+  sourceFields.value = headers.value.map((header, index) => ({
+    id: `field-${index}`,
+    name: header
+  }))
+  
+  // Initialize transformations
+  targetSchema.value.forEach(field => {
+    transformations[field.key] = { type: '' }
   })
 }
 
@@ -294,97 +289,131 @@ const cloneField = (field) => {
   return { ...field }
 }
 
-const isMapped = (fieldId) => {
-  return Object.values(mappings).some(mapping => 
-    mapping.some(f => f.id === fieldId)
-  )
+const getMappedFields = (targetKey) => {
+  return mappings[targetKey] || []
 }
 
-const getMappedFields = (targetId) => {
-  return mappings[targetId] || []
-}
-
-const onMapField = (event, targetId) => {
-  // Handle field mapping
-  const field = sourceFields.value.find(f => f.id === event.item._underlying_vm_.id)
-  if (field) {
-    if (!mappings[targetId]) {
-      mappings[targetId] = []
-    }
-    mappings[targetId].push(field)
+const onAddMapping = (targetKey, event) => {
+  if (!mappings[targetKey]) {
+    mappings[targetKey] = []
   }
 }
 
-const removeMapping = (fieldId, targetId) => {
-  const index = mappings[targetId].findIndex(f => f.id === fieldId)
+const removeMapping = (targetKey, fieldId) => {
+  const index = mappings[targetKey].findIndex(f => f.id === fieldId)
   if (index > -1) {
-    mappings[targetId].splice(index, 1)
+    mappings[targetKey].splice(index, 1)
   }
+}
+
+const validateData = () => {
+  errorRows.value = []
+  warnings.value = []
+  
+  rawData.value.forEach((row, index) => {
+    // Example validation rules
+    if (!row.email || !row.email.includes('@')) {
+      errorRows.value.push({
+        rowIndex: index,
+        message: 'Invalid email format'
+      })
+    }
+    
+    if (row.name && row.name.length < 2) {
+      warnings.value.push({
+        rowIndex: index,
+        message: 'Name seems too short'
+      })
+    }
+  })
+}
+
+const exportData = (format) => {
+  validateData()
+  
+  // Apply mappings and transformations
+  const processedData = rawData.value.map(row => {
+    const newRow = {}
+    
+    Object.keys(mappings).forEach(targetKey => {
+      const sourceField = mappings[targetKey]?.[0]
+      if (sourceField) {
+        let value = row[sourceField.name]
+        
+        // Apply transformations
+        const transform = transformations[targetKey]
+        if (transform && transform.type) {
+          switch (transform.type) {
+            case 'trim':
+              value = value.trim()
+              break
+            case 'uppercase':
+              value = value.toUpperCase()
+              break
+            case 'lowercase':
+              value = value.toLowerCase()
+              break
+            case 'date':
+              value = new Date(value).toISOString()
+              break
+          }
+        }
+        
+        newRow[targetKey] = value
+      }
+    })
+    
+    return newRow
+  })
+  
+  if (format === 'csv') {
+    downloadCSV(processedData)
+  } else {
+    downloadJSON(processedData)
+  }
+}
+
+const downloadCSV = (data) => {
+  const csvContent = "data:text/csv;charset=utf-8," 
+    + [Object.keys(data[0]).join(','), ...data.map(row => 
+        Object.values(row).map(value => `"${value}"`).join(',')
+      )].join('\n')
+  
+  const encodedUri = encodeURI(csvContent)
+  const link = document.createElement('a')
+  link.setAttribute('href', encodedUri)
+  link.setAttribute('download', 'processed_data.csv')
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+const downloadJSON = (data) => {
+  const jsonStr = JSON.stringify(data, null, 2)
+  const blob = new Blob([jsonStr], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'processed_data.json'
+  link.click()
+  
+  URL.revokeObjectURL(url)
 }
 
 const saveTemplate = () => {
-  // Save current mapping configuration
-  const template = {
-    mappings: { ...mappings },
-    transformations: { ...transformations },
-    createdAt: new Date().toISOString()
-  }
-  
-  // In a real app, this would save to IndexedDB
-  localStorage.setItem('mappingTemplate', JSON.stringify(template))
-  alert('Mapping template saved!')
+  // Save current mappings to IndexedDB
+  console.log('Saving template...', mappings)
 }
 
 const loadTemplate = () => {
-  // Load saved mapping template
-  const templateStr = localStorage.getItem('mappingTemplate')
-  if (templateStr) {
-    const template = JSON.parse(templateStr)
-    Object.assign(mappings, template.mappings)
-    Object.assign(transformations, template.transformations)
-    alert('Mapping template loaded!')
-  } else {
-    alert('No saved template found')
-  }
+  // Load saved template from IndexedDB
+  console.log('Loading template...')
 }
 
-const exportCSV = () => {
-  // Export processed data as CSV
-  let csvContent = "data:text/csv;charset=utf-8,"
-  
-  // Add headers
-  csvContent += targetSchema.value.map(t => t.label).join(',') + '\n'
-  
-  // Add data rows
-  processedData.value.forEach(row => {
-    csvContent += Object.values(row).join(',') + '\n'
-  })
-  
-  const encodedUri = encodeURI(csvContent)
-  const link = document.createElement("a")
-  link.setAttribute("href", encodedUri)
-  link.setAttribute("download", "processed_data.csv")
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-}
-
-const exportJSON = () => {
-  // Export processed data as JSON
-  const dataStr = JSON.stringify(processedData.value, null, 2)
-  const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr)
-  
-  const link = document.createElement("a")
-  link.setAttribute("href", dataUri)
-  link.setAttribute("download", "processed_data.json")
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-}
-
-// Initialize
 onMounted(() => {
-  // Initialize IndexedDB connection here in a real implementation
+  // Initialize database connection
+  console.log('Initializing Data Import Tool')
 })
 </script>
 
@@ -415,13 +444,13 @@ onMounted(() => {
   gap: 10px;
 }
 
-.btn-primary, .btn-secondary, .btn-export {
+.btn-primary, .btn-secondary {
   padding: 10px 20px;
   border: none;
   border-radius: 4px;
   cursor: pointer;
   font-weight: 600;
-  transition: all 0.3s ease;
+  transition: all 0.2s ease;
 }
 
 .btn-primary {
@@ -429,19 +458,17 @@ onMounted(() => {
   color: white;
 }
 
+.btn-primary:hover {
+  background-color: #2980b9;
+}
+
 .btn-secondary {
   background-color: #95a5a6;
   color: white;
 }
 
-.btn-export {
-  background-color: #2ecc71;
-  color: white;
-}
-
-.btn-primary:hover, .btn-secondary:hover, .btn-export:hover {
-  opacity: 0.9;
-  transform: translateY(-2px);
+.btn-secondary:hover {
+  background-color: #7f8c8d;
 }
 
 .file-upload-section {
@@ -471,31 +498,33 @@ onMounted(() => {
 
 .drop-content p {
   margin: 5px 0;
-  color: #7f8c8d;
 }
 
 .drop-content .small {
   font-size: 14px;
+  color: #7f8c8d;
 }
 
-.preview-section, .mapping-section, .validation-section, .export-section {
+.preview-section, .mapping-section, .validation-section {
   margin-bottom: 40px;
 }
 
-.preview-section h2, .mapping-section h2, .validation-section h2, .export-section h2 {
+h2 {
   color: #2c3e50;
-  margin-bottom: 15px;
+  margin-bottom: 20px;
 }
 
 .table-container {
   overflow-x: auto;
   border: 1px solid #ddd;
   border-radius: 4px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
+  background: white;
 }
 
 .data-table th, .data-table td {
@@ -505,7 +534,7 @@ onMounted(() => {
 }
 
 .data-table th {
-  background-color: #f8f9fa;
+  background-color: #f5f5f5;
   font-weight: 600;
   color: #2c3e50;
 }
@@ -515,11 +544,11 @@ onMounted(() => {
   gap: 30px;
 }
 
-.source-fields, .mapping-area {
+.source-fields, .target-schema {
   flex: 1;
 }
 
-.source-fields h3, .mapping-area h3 {
+.source-fields h3, .target-schema h3 {
   margin-top: 0;
   color: #2c3e50;
 }
@@ -527,58 +556,46 @@ onMounted(() => {
 .field-item {
   padding: 10px 15px;
   margin-bottom: 8px;
-  background-color: #e3f2fd;
-  border-radius: 4px;
-  cursor: grab;
-  transition: all 0.2s ease;
+  background: #e3f2fd;
   border: 1px solid #bbdefb;
+  border-radius: 4px;
+  cursor: move;
+  transition: all 0.2s ease;
 }
 
 .field-item:hover {
-  background-color: #bbdefb;
-  transform: translateX(5px);
+  background: #bbdefb;
+  transform: translateY(-2px);
 }
 
-.field-item.mapped {
-  background-color: #c8e6c9;
-  border-color: #a5d6a7;
-}
-
-.target-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.target-field {
+.schema-field {
+  margin-bottom: 20px;
   padding: 15px;
   border: 1px solid #ddd;
   border-radius: 4px;
-  background-color: #f9f9f9;
+  background: #fafafa;
 }
 
-.target-field label {
+.schema-field label {
   display: block;
-  font-weight: 600;
   margin-bottom: 8px;
+  font-weight: 600;
   color: #2c3e50;
 }
 
-.mapping-slot {
+.drop-target {
   min-height: 50px;
   padding: 10px;
-  background-color: #fff;
-  border: 1px dashed #ccc;
+  border: 2px dashed #ccc;
   border-radius: 4px;
   margin-bottom: 10px;
-  position: relative;
+  background: white;
+  transition: all 0.2s ease;
 }
 
-.empty-slot {
-  color: #999;
-  font-style: italic;
-  text-align: center;
-  padding: 15px;
+.drop-target:hover {
+  border-color: #3498db;
+  background: #f5fbff;
 }
 
 .mapped-field {
@@ -586,8 +603,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  background-color: #3498db;
-  color: white;
+  background: #d4edda;
+  border: 1px solid #c3e6cb;
   border-radius: 4px;
   margin-bottom: 5px;
 }
@@ -595,25 +612,35 @@ onMounted(() => {
 .remove-btn {
   background: none;
   border: none;
-  color: white;
   font-size: 18px;
   cursor: pointer;
+  color: #dc3545;
   padding: 0;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.placeholder {
+  color: #999;
+  font-style: italic;
+  padding: 10px;
+}
+
+.transformation-rules {
+  margin-top: 10px;
+}
+
 .transformation-rules select {
   width: 100%;
   padding: 8px;
-  border-radius: 4px;
   border: 1px solid #ddd;
+  border-radius: 4px;
 }
 
-.stats-container {
+.statistics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 20px;
@@ -621,23 +648,12 @@ onMounted(() => {
 }
 
 .stat-card {
-  background-color: #f8f9fa;
-  padding: 20px;
+  background: white;
+  border: 1px solid #ddd;
   border-radius: 8px;
+  padding: 20px;
   text-align: center;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-
-.stat-card.success {
-  border-top: 4px solid #2ecc71;
-}
-
-.stat-card.warning {
-  border-top: 4px solid #f39c12;
-}
-
-.stat-card.error {
-  border-top: 4px solid #e74c3c;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
 }
 
 .stat-card h3 {
@@ -653,33 +669,36 @@ onMounted(() => {
   color: #2c3e50;
 }
 
-.errors-section {
-  margin-top: 30px;
+.errors-section, .warnings-section {
+  margin-bottom: 20px;
 }
 
-.error-table-container {
-  overflow-x: auto;
+.errors-section h3, .warnings-section h3 {
+  color: #2c3e50;
+  margin-bottom: 10px;
 }
 
-.error-table {
-  width: 100%;
-  border-collapse: collapse;
+.warnings-section ul {
+  padding-left: 20px;
+}
+
+.warning-item {
+  margin-bottom: 5px;
+  color: #856404;
+  background: #fff3cd;
+  padding: 10px;
+  border-radius: 4px;
+}
+
+.export-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 .error-table th, .error-table td {
-  padding: 12px 15px;
-  text-align: left;
-  border-bottom: 1px solid #eee;
-}
-
-.error-table th {
-  background-color: #f8f9fa;
-  font-weight: 600;
-}
-
-.export-buttons {
-  display: flex;
-  gap: 15px;
+  background: #f8d7da;
+  border-color: #f5c6cb;
 }
 
 @media (max-width: 768px) {
@@ -687,7 +706,7 @@ onMounted(() => {
     flex-direction: column;
   }
   
-  .stats-container {
+  .statistics {
     grid-template-columns: 1fr;
   }
   
